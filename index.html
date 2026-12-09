@@ -239,59 +239,69 @@
 
         <!-- BUDGETS -->
         <div id="view-budgets" class="view-content hidden">
-          <div class="budget-toolbar">
-            <button id="toggle-new-budget-btn" type="button" class="btn-secondary-action">
-              <span class="material-icons-outlined">add</span>
-              <span>Nytt budsjett</span>
-            </button>
-            <button id="budgets-register-btn" type="button" class="btn-primary btn-register-quick desktop-only-btn">
-              <span class="material-icons-outlined">add</span>
-              <span>Registrer</span>
-            </button>
-          </div>
-
-          <div id="new-budget-drawer" class="card hidden">
-            <div class="card-header-row">
-              <h2 id="budget-form-title">Opprett nytt budsjett</h2>
-              <div class="header-actions-inline">
-                <button id="set-25-cycle-btn" type="button" class="btn-chip">Bruk 25. – 25.</button>
-                <button id="close-budget-drawer-btn" type="button" class="btn-chip">Lukk</button>
-              </div>
+          <!-- FORSIDE FOR BUDSJETTER -->
+          <div id="budget-overview-panel">
+            <div class="budget-toolbar">
+              <button id="toggle-new-budget-btn" type="button" class="btn-secondary-action">
+                <span class="material-icons-outlined">add</span>
+                <span>Nytt budsjett</span>
+              </button>
+              <button id="budgets-register-btn" type="button" class="btn-primary btn-register-quick desktop-only-btn">
+                <span class="material-icons-outlined">add</span>
+                <span>Registrer</span>
+              </button>
             </div>
-            <form id="budget-form" class="modern-form">
-              <div class="grid-2">
-                <div class="input-group">
-                  <label for="budget-name">Navn</label>
-                  <input id="budget-name" required maxlength="80" placeholder="F.eks. Mat">
-                </div>
-                <div class="input-group">
-                  <label for="budget-limit">Beløpsgrense (kr)</label>
-                  <input id="budget-limit" type="number" min="0.01" step="0.01" required placeholder="5000">
+
+            <div id="new-budget-drawer" class="card hidden">
+              <div class="card-header-row">
+                <h2 id="budget-form-title">Opprett nytt budsjett</h2>
+                <div class="header-actions-inline">
+                  <button id="set-25-cycle-btn" type="button" class="btn-chip">Bruk 25. – 25.</button>
+                  <button id="close-budget-drawer-btn" type="button" class="btn-chip">Lukk</button>
                 </div>
               </div>
-              <div class="grid-2">
-                <div class="input-group">
-                  <label for="budget-start">Startdato</label>
-                  <input id="budget-start" type="date" required>
+              <form id="budget-form" class="modern-form">
+                <div class="grid-2">
+                  <div class="input-group">
+                    <label for="budget-name">Navn</label>
+                    <input id="budget-name" required maxlength="80" placeholder="F.eks. Mat">
+                  </div>
+                  <div class="input-group">
+                    <label for="budget-limit">Beløpsgrense (kr)</label>
+                    <input id="budget-limit" type="number" min="0.01" step="0.01" required placeholder="5000">
+                  </div>
+                </div>
+                <div class="grid-2">
+                  <div class="input-group">
+                    <label for="budget-start">Startdato</label>
+                    <input id="budget-start" type="date" required>
+                  </div>
+                  <div class="input-group">
+                    <label for="budget-end">Sluttdato</label>
+                    <input id="budget-end" type="date" required>
+                  </div>
                 </div>
                 <div class="input-group">
-                  <label for="budget-end">Sluttdato</label>
-                  <input id="budget-end" type="date" required>
+                  <label for="budget-type">Type</label>
+                  <select id="budget-type">
+                    <option value="personal">Personlig</option>
+                    <option value="shared">Felles</option>
+                  </select>
                 </div>
-              </div>
-              <div class="input-group">
-                <label for="budget-type">Type</label>
-                <select id="budget-type">
-                  <option value="personal">Personlig</option>
-                  <option value="shared">Felles</option>
-                </select>
-              </div>
-              <button id="budget-submit-btn" type="submit" class="btn-primary">Opprett budsjett</button>
-            </form>
+                <button id="budget-submit-btn" type="submit" class="btn-primary">Opprett budsjett</button>
+              </form>
+            </div>
+
+            <div class="card">
+              <h2>Dine budsjetter</h2>
+              <p class="hint">Budsjetter du eier eller deltar i.</p>
+              <ul id="budget-list" class="rows budget-clean-list"></ul>
+            </div>
           </div>
 
+          <!-- DETALJVISNING FOR VALGT BUDSJETT -->
           <div id="budget-detail" class="card hidden">
-            <div class="history-top-bar">
+            <div class="budget-detail-top">
               <div class="selected-budget-title-block">
                 <div class="title-with-arrow">
                   <button id="selected-budget-actions-toggle" type="button" class="arrow-toggle-plain hidden" aria-expanded="false" aria-controls="selected-budget-actions-menu" title="Flere valg">
@@ -304,6 +314,18 @@
                   <button id="delete-selected-budget-btn" type="button" class="btn-mini danger">Slett</button>
                 </div>
               </div>
+
+              <div class="budget-detail-top-actions">
+                <button id="toggle-share-input-btn" type="button" class="btn-chip hidden">Del budsjett</button>
+                <button id="back-to-budgets-list-btn" type="button" class="btn-chip">Alle budsjetter</button>
+              </div>
+            </div>
+
+            <div id="share-input-drawer" class="share-input-drawer hidden">
+              <form id="share-form" class="inline-form">
+                <input id="share-identifier" type="text" required placeholder="E-post eller brukernavn (flere skilles med komma)">
+                <button type="submit" class="btn-primary">Legg til</button>
+              </form>
             </div>
 
             <div class="period-controls">
@@ -312,40 +334,25 @@
               <button id="next-period" type="button" class="btn-icon">→</button>
             </div>
 
-            <div class="budget-summary-cards">
-              <div class="budget-ratio-card">
-                <span class="stat-label">Brukt / Budsjett</span>
-                <strong id="budget-balance" class="stat-value">0,00 kr / 0,00 kr</strong>
-                <span id="budget-remaining" class="row-meta"></span>
+            <div class="budget-progress-compact">
+              <div class="budget-progress-meta">
+                <span id="budget-balance" class="budget-progress-text">0,00 kr / 0,00 kr</span>
+                <span id="budget-remaining" class="budget-progress-text">0,00 kr igjen</span>
+              </div>
+              <div class="budget-progress-track" aria-hidden="true">
+                <div id="budget-progress-fill" class="budget-progress-fill" style="width: 0%;"></div>
               </div>
             </div>
 
             <div class="member-spending-section">
-              <h3>Forbruk per medlem</h3>
-              <div id="member-spending-grid" class="member-stats-grid"></div>
+              <h3>Forbruk per deltaker</h3>
+              <div id="member-spending-grid" class="member-stats-compact-grid"></div>
             </div>
 
-            <div id="share-outside-box" class="outside-share-panel hidden">
-              <div class="outside-share-header">
-                <button id="toggle-share-input-btn" type="button" class="btn-secondary-action">
-                  <span class="material-icons-outlined">person_add</span>
-                  <span>Del budsjett</span>
-                </button>
-                <span id="member-list" class="hint"></span>
-              </div>
-              <div id="share-input-drawer" class="share-input-drawer hidden">
-                <form id="share-form" class="inline-form">
-                  <input id="share-identifier" type="text" required placeholder="E-post eller brukernavn (flere skilles med komma)">
-                  <button type="submit" class="btn-primary">Legg til</button>
-                </form>
-              </div>
+            <div class="budget-history-section">
+              <h3>Historikk</h3>
+              <ul id="budget-transactions-list" class="rows tx-clean-list"></ul>
             </div>
-          </div>
-
-          <div class="card">
-            <h2>Dine budsjetter</h2>
-            <p class="hint">Budsjetter du eier eller er medlem i.</p>
-            <ul id="budget-list" class="rows budget-clean-list"></ul>
           </div>
         </div>
 

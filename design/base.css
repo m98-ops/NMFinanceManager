@@ -171,16 +171,44 @@ input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
 .dashboard-budget-ratio { font-size: 0.94rem; font-weight: 800; color: var(--primary); white-space: nowrap; }
 
 .budget-toolbar, .history-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
-.budget-summary-cards { margin: 10px 0 14px; }
-.budget-ratio-card { background: #cfecef; border: 1px solid #6ab4c0; border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 3px; }
-.member-spending-section { margin: 12px 0 6px; }
-.member-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
-.member-stat-card { background: var(--bg-subtle); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
-.member-stat-card.highlight { background: #cfecef; border-color: #6ab4c0; }
 
-.outside-share-panel { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
-.outside-share-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.share-input-drawer { margin-top: 10px; }
+.budget-detail-top {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.budget-detail-top h2 { margin-bottom: 0; }
+.budget-detail-top-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+.budget-progress-compact {
+  background: var(--bg-subtle); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+  margin: 10px 0 14px;
+}
+.budget-progress-meta {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 7px;
+}
+.budget-progress-text { font-size: 0.86rem; font-weight: 700; color: var(--ink); }
+.budget-progress-track {
+  width: 100%; height: 8px; background: #c5d6e3; border-radius: 999px; overflow: hidden;
+}
+.budget-progress-fill {
+  height: 100%; background: var(--primary); border-radius: 999px; transition: width 0.2s ease;
+}
+.budget-progress-fill.over-limit { background: var(--danger); }
+
+.member-spending-section { margin: 12px 0 14px; }
+.member-stats-compact-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px;
+}
+.member-stat-card {
+  background: var(--bg-subtle); padding: 9px 10px; border-radius: 9px; border: 1px solid var(--border);
+  min-width: 0;
+}
+.member-stat-card.highlight { background: #cfecef; border-color: #6ab4c0; }
+.member-stat-card .stat-label { font-size: 0.74rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.member-stat-card .stat-value { font-size: 0.92rem; font-weight: 800; white-space: nowrap; }
+
+.budget-history-section { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); }
+.share-input-drawer { margin: 10px 0 12px; }
 
 .vipps-toggle {
   display: inline-flex; align-items: center; gap: 5px; font-size: 0.76rem; font-weight: 700;

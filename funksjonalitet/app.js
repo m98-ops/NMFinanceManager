@@ -8,6 +8,9 @@ window.switchView = viewName => {
     c.classList.toggle('active', match);
     c.classList.toggle('hidden', !match);
   });
+  if (viewName === 'budgets' && typeof window.resetBudgetViewToOverview === 'function') {
+    window.resetBudgetViewToOverview();
+  }
   if (window.innerWidth < 768) window.scrollTo({ top: 0, behavior: 'instant' });
 };
 
@@ -23,6 +26,7 @@ window.switchView = viewName => {
   state.editingTxId = null;
   state.lastTxRecords = [];
   state.debtMode = 'i_owe';
+  state.budgetDetailOpen = false;
 
   const anchor25Idx = b => {
     const d = S.parseDate(b.first_start);
@@ -59,6 +63,21 @@ window.switchView = viewName => {
   const goToRegister = budgetId => {
     if (budgetId && $('trans-budget')) $('trans-budget').value = budgetId;
     window.switchView('register');
+  };
+
+  function syncBudgetPanelVisibility() {
+    const showDetail = Boolean(state.budgetDetailOpen && getBudget(state.selected));
+    hideEl($('budget-overview-panel'), showDetail);
+    hideEl($('budget-detail'), !showDetail);
+  }
+
+  window.resetBudgetViewToOverview = () => {
+    state.budgetDetailOpen = false;
+    hideEl($('share-input-drawer'), true);
+    hideEl($('selected-budget-actions-menu'), true);
+    $('selected-budget-actions-toggle')?.setAttribute('aria-expanded', 'false');
+    syncBudgetPanelVisibility();
+    renderBudgetDropdowns();
   };
 
   function syncOutlaySplitVisibility() {
@@ -219,6 +238,8 @@ window.switchView = viewName => {
     const b = getBudget(budgetId);
     if (!b || b.owner_id !== state.user?.id) return;
     state.editingBudgetId = b.id;
+    state.budgetDetailOpen = false;
+    syncBudgetPanelVisibility();
     $('budget-name').value = b.name;
     $('budget-limit').value = String(Number(b.amount_limit));
     $('budget-start').value = b.first_start;
@@ -238,7 +259,11 @@ window.switchView = viewName => {
     const { error } = await db.from('budgets').delete().eq('id', b.id).eq('created_by', state.user.id);
     if (error) return status(`Kunne ikke slette budsjett: ${error.message}`);
     if (state.editingBudgetId === b.id) resetBudgetForm(true);
-    if (state.selected === b.id) { state.selected = ''; state.offset = 0; }
+    if (state.selected === b.id) {
+      state.selected = '';
+      state.offset = 0;
+      state.budgetDetailOpen = false;
+    }
     await loadBudgets();
     status(`Budsjettet "${b.name}" er slettet.`, 'success');
   }
@@ -252,6 +277,7 @@ window.switchView = viewName => {
     const b = getBudget(budgetId);
     if (!b) return;
     state.selected = b.id;
+    state.budgetDetailOpen = true;
     state.memberNames = [];
     state.offset = thisPeriod(b);
     if ($('trans-budget')) $('trans-budget').value = b.id;
@@ -261,6 +287,7 @@ window.switchView = viewName => {
     renderBudgetDropdowns();
     refresh();
     window.switchView('budgets');
+    syncBudgetPanelVisibility();
   }
 
   function renderBudgetDropdowns() {
@@ -277,7 +304,7 @@ window.switchView = viewName => {
       const li = document.createElement('li');
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `nav-dropdown-item${state.selected === b.id ? ' selected' : ''}`;
+      btn.className = `nav-dropdown-item${state.selected === b.id && state.budgetDetailOpen ? ' selected' : ''}`;
       btn.innerHTML = `<span>${b.name}</span><span class="nav-dropdown-badge">${b.kind === 'shared' ? 'Felles' : 'Personlig'}</span>`;
       btn.addEventListener('click', () => openBudgetScreen(b.id));
       li.append(btn);
@@ -298,14 +325,15 @@ window.switchView = viewName => {
 
   function showAuth() {
     state.revision++;
-    Object.assign(state, { user: null, budgets: [], selected: '', memberNames: [], editingBudgetId: null, editingTxId: null, lastTxRecords: [] });
+    Object.assign(state, { user: null, budgets: [], selected: '', memberNames: [], editingBudgetId: null, editingTxId: null, lastTxRecords: [], budgetDetailOpen: false });
     document.body.classList.remove('is-authenticated');
     setBudgetDropdownOpen(false);
     resetBudgetForm(true);
     resetTransactionForm();
+    syncBudgetPanelVisibility();
     hideEl($('auth-section'), false);
     ['app-section', 'mobile-header', 'mobile-bottom-nav'].forEach(id => hideEl($(id), true));
-    ['transactions-list', 'budget-list', 'member-spending-grid', 'debt-items-list', 'dashboard-budget-cards'].forEach(id => $(id)?.replaceChildren());
+    ['transactions-list', 'budget-transactions-list', 'budget-list', 'member-spending-grid', 'debt-items-list', 'dashboard-budget-cards'].forEach(id => $(id)?.replaceChildren());
     renderBudgetDropdowns();
     window.switchView('dashboard');
   }
@@ -338,9 +366,14 @@ window.switchView = viewName => {
       if (error) throw error;
       if (rev !== state.revision) return;
       state.budgets = data.map(r => ({ ...r, owner_id: r.created_by, name: r.title, amount_limit: r.total_amount, first_start: r.start_date, first_end: r.end_date }));
-      if (!getBudget(state.selected)) { state.selected = ''; state.offset = 0; }
+      if (!getBudget(state.selected)) {
+        state.selected = '';
+        state.offset = 0;
+        state.budgetDetailOpen = false;
+      }
       setOptions();
       renderBudgetList();
+      syncBudgetPanelVisibility();
       await refresh();
     } catch (err) {
       if (rev === state.revision) status(`Kunne ikke hente budsjetter: ${err.message}`);
@@ -375,7 +408,7 @@ window.switchView = viewName => {
 
       const meta = document.createElement('small');
       meta.className = 'row-meta';
-      meta.textContent = `${b.kind === 'shared' ? 'Felles' : 'Personlig'} · ${isOwner ? 'Eier' : 'Medlem'} · ${period(b, thisPeriod(b)).label}`;
+      meta.textContent = `${b.kind === 'shared' ? 'Felles' : 'Personlig'} · ${isOwner ? 'Eier' : 'Deltaker'} · ${period(b, thisPeriod(b)).label}`;
 
       leftCol.append(btn, meta);
 
@@ -481,14 +514,14 @@ window.switchView = viewName => {
     if (b.owner_id === state.user.id) add(me);
     state.memberNames.forEach(add);
     records.filter(t => t.budget_id === b.id).forEach(t => {
-      const k = canon(t.actor_name || (t.user_id === state.user.id ? me : 'Medlem'));
+      const k = canon(t.actor_name || (t.user_id === state.user.id ? me : 'Deltaker'));
       if (k) totals.set(k, (totals.get(k) || 0) + Number(t.amount));
     });
 
     if (!totals.size) {
       const p = document.createElement('p');
       p.className = 'hint';
-      p.textContent = 'Ingen medlemmer eller betalinger registrert i denne perioden.';
+      p.textContent = 'Ingen deltakere eller betalinger registrert i denne perioden.';
       return grid.append(p);
     }
 
@@ -500,25 +533,63 @@ window.switchView = viewName => {
     });
   }
 
+  function displayBudgetHistory(records) {
+    const list = $('budget-transactions-list');
+    if (!list) return;
+    list.replaceChildren();
+
+    if (!records.length) {
+      const li = document.createElement('li');
+      li.textContent = 'Ingen betalinger i dette budsjettet for valgt periode.';
+      return list.append(li);
+    }
+
+    records.forEach(t => {
+      const noteText = (t.description || '').trim();
+      list.append(renderCleanRow(t, Number(t.amount), {
+        showVipps: false,
+        enableSwipe: true,
+        subtitleOverride: noteText
+      }));
+    });
+  }
+
   function displayDetail(b, records) {
-    if (!$('budget-detail')) return;
-    hideEl($('budget-detail'), !b);
-    const isOwner = Boolean(b && b.owner_id === state.user.id);
+    syncBudgetPanelVisibility();
+    if (!b || !state.budgetDetailOpen) return;
+
+    const isOwner = b.owner_id === state.user.id;
     hideEl($('selected-budget-actions-toggle'), !isOwner);
-    hideEl($('share-outside-box'), !isOwner);
-    if (!isOwner) { hideEl($('share-input-drawer'), true); hideEl($('selected-budget-actions-menu'), true); }
-    if (!b) return;
+    hideEl($('toggle-share-input-btn'), !isOwner);
+    if (!isOwner) {
+      hideEl($('share-input-drawer'), true);
+      hideEl($('selected-budget-actions-menu'), true);
+    }
 
     if ($('selected-budget-heading')) $('selected-budget-heading').textContent = b.name;
     const p = period(b, state.offset);
     if ($('period-label')) $('period-label').textContent = p.label;
     if ($('previous-period')) $('previous-period').disabled = state.offset === 0;
 
-    const spent = records.filter(t => t.budget_id === b.id && (b.kind === 'shared' || t.user_id === state.user.id)).reduce((s, t) => s + Number(t.amount), 0);
+    const budgetRows = records.filter(t => t.budget_id === b.id && (b.kind === 'shared' || t.user_id === state.user.id));
+    const spent = budgetRows.reduce((s, t) => s + Number(t.amount), 0);
     const limit = Number(b.amount_limit);
+    const remaining = limit - spent;
+    const pct = limit > 0 ? Math.max(0, Math.min(100, (spent / limit) * 100)) : 0;
+
     if ($('budget-balance')) $('budget-balance').textContent = `${money(spent)} / ${money(limit)}`;
-    if ($('budget-remaining')) $('budget-remaining').textContent = `${money(limit - spent)} igjen i perioden`;
+    if ($('budget-remaining')) {
+      $('budget-remaining').textContent = remaining >= 0
+        ? `${money(remaining)} igjen`
+        : `${money(Math.abs(remaining))} over`;
+    }
+    if ($('budget-progress-fill')) {
+      $('budget-progress-fill').style.width = `${pct}%`;
+      $('budget-progress-fill').classList.toggle('over-limit', spent > limit);
+    }
+
     renderMemberSpending(b, records);
+    displayBudgetHistory(budgetRows);
   }
 
   async function loadMembers(b) {
@@ -526,7 +597,6 @@ window.switchView = viewName => {
     const { data, error } = await db.from('budget_members').select('display_name').eq('budget_id', b.id);
     if (state.selected !== b.id) return;
     if (!error && Array.isArray(data)) state.memberNames = data.map(m => m.display_name).filter(Boolean);
-    if ($('member-list')) $('member-list').textContent = error ? `Kunne ikke hente medlemmer: ${error.message}` : `Delt med: ${state.memberNames.length ? state.memberNames.join(', ') : 'ingen ennå'}`;
   }
 
   function createVippsCheckbox(t) {
@@ -788,7 +858,6 @@ window.switchView = viewName => {
 
       if (b && !membersRes.error && Array.isArray(membersRes.data)) {
         state.memberNames = membersRes.data.map(m => m.display_name).filter(Boolean);
-        if ($('member-list')) $('member-list').textContent = `Delt med: ${state.memberNames.length ? state.memberNames.join(', ') : 'ingen ennå'}`;
       }
 
       state.lastTxRecords = cycleRows;
@@ -818,12 +887,14 @@ window.switchView = viewName => {
     if ($('trans-date')) $('trans-date').value = today();
     if ($('trans-category')) CATEGORIES.forEach(c => $('trans-category').add(new Option(c, c)));
     syncOutlaySplitVisibility();
+    syncBudgetPanelVisibility();
 
     $('trans-type-outlay')?.addEventListener('change', syncOutlaySplitVisibility);
     $('trans-type-shared')?.addEventListener('change', syncOutlaySplitVisibility);
     $('dashboard-refresh-btn')?.addEventListener('click', () => window.location.reload());
     $('enable-push-btn')?.addEventListener('click', enablePushNotifications);
     $('cancel-edit-tx-btn')?.addEventListener('click', resetTransactionForm);
+    $('back-to-budgets-list-btn')?.addEventListener('click', () => window.resetBudgetViewToOverview());
 
     document.querySelectorAll('.nav-item[data-view]').forEach(item => item.addEventListener('click', e => {
       e.preventDefault();
