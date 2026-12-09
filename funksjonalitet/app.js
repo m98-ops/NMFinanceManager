@@ -1,4 +1,5 @@
-window.switchView = viewName => {
+window.switchView = (viewName, options = {}) => {
+  const { keepBudgetDetail = false } = options;
   document.querySelectorAll('.nav-item').forEach(item => {
     const target = item.dataset.view || item.getAttribute('onclick')?.match(/switchView\('([^']+)'\)/)?.[1];
     item.classList.toggle('active', target === viewName);
@@ -8,7 +9,7 @@ window.switchView = viewName => {
     c.classList.toggle('active', match);
     c.classList.toggle('hidden', !match);
   });
-  if (viewName === 'budgets' && typeof window.resetBudgetViewToOverview === 'function') {
+  if (viewName === 'budgets' && !keepBudgetDetail && typeof window.resetBudgetViewToOverview === 'function') {
     window.resetBudgetViewToOverview();
   }
   if (window.innerWidth < 768) window.scrollTo({ top: 0, behavior: 'instant' });
@@ -248,7 +249,7 @@ window.switchView = viewName => {
     $('budget-form-title').textContent = `Endre budsjett: ${b.name}`;
     $('budget-submit-btn').textContent = 'Lagre endringer';
     hideEl($('new-budget-drawer'), false);
-    window.switchView('budgets');
+    window.switchView('budgets', { keepBudgetDetail: false });
     $('budget-name')?.focus();
   }
 
@@ -277,17 +278,18 @@ window.switchView = viewName => {
     const b = getBudget(budgetId);
     if (!b) return;
     state.selected = b.id;
-    state.budgetDetailOpen = true;
     state.memberNames = [];
     state.offset = thisPeriod(b);
     if ($('trans-budget')) $('trans-budget').value = b.id;
     hideEl($('share-input-drawer'), true);
     hideEl($('selected-budget-actions-menu'), true);
     $('selected-budget-actions-toggle')?.setAttribute('aria-expanded', 'false');
+
+    window.switchView('budgets', { keepBudgetDetail: true });
+    state.budgetDetailOpen = true;
+    syncBudgetPanelVisibility();
     renderBudgetDropdowns();
     refresh();
-    window.switchView('budgets');
-    syncBudgetPanelVisibility();
   }
 
   function renderBudgetDropdowns() {
