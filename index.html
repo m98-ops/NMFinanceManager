@@ -209,8 +209,8 @@
                 <span id="debt-box-label" class="stat-label">Skylder</span>
                 <span id="debt-box-value" class="stat-value">0,00 kr</span>
               </div>
-              <div id="owed-to-me-card" class="stat-card secondary clickable-stat-card" role="button" tabindex="0" title="Se utlegg andre skylder deg">
-                <span id="owed-box-label" class="stat-label">Folk skylder</span>
+              <div id="owed-to-me-card" class="stat-card secondary clickable-stat-card" role="button" tabindex="0" title="Se utlegg du har til gode">
+                <span id="owed-box-label" class="stat-label">Til gode</span>
                 <span id="owed-box-value" class="stat-value">0,00 kr</span>
               </div>
             </div>
@@ -288,6 +288,58 @@
               </div>
               <button id="budget-submit-btn" type="submit" class="btn-primary">Opprett budsjett</button>
             </form>
+          </div>
+
+          <div id="budget-detail" class="card hidden">
+            <div class="history-top-bar">
+              <div class="selected-budget-title-block">
+                <div class="title-with-arrow">
+                  <button id="selected-budget-actions-toggle" type="button" class="arrow-toggle-plain hidden" aria-expanded="false" aria-controls="selected-budget-actions-menu" title="Flere valg">
+                    <span class="material-icons-outlined">expand_more</span>
+                  </button>
+                  <h2 id="selected-budget-heading">Valgt budsjett</h2>
+                </div>
+                <div id="selected-budget-actions-menu" class="budget-actions-under hidden">
+                  <button id="edit-selected-budget-btn" type="button" class="btn-mini">Endre</button>
+                  <button id="delete-selected-budget-btn" type="button" class="btn-mini danger">Slett</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="period-controls">
+              <button id="previous-period" type="button" class="btn-icon">←</button>
+              <strong id="period-label">Desember 2026</strong>
+              <button id="next-period" type="button" class="btn-icon">→</button>
+            </div>
+
+            <div class="budget-summary-cards">
+              <div class="budget-ratio-card">
+                <span class="stat-label">Brukt / Budsjett</span>
+                <strong id="budget-balance" class="stat-value">0,00 kr / 0,00 kr</strong>
+                <span id="budget-remaining" class="row-meta"></span>
+              </div>
+            </div>
+
+            <div class="member-spending-section">
+              <h3>Forbruk per medlem</h3>
+              <div id="member-spending-grid" class="member-stats-grid"></div>
+            </div>
+
+            <div id="share-outside-box" class="outside-share-panel hidden">
+              <div class="outside-share-header">
+                <button id="toggle-share-input-btn" type="button" class="btn-secondary-action">
+                  <span class="material-icons-outlined">person_add</span>
+                  <span>Del budsjett</span>
+                </button>
+                <span id="member-list" class="hint"></span>
+              </div>
+              <div id="share-input-drawer" class="share-input-drawer hidden">
+                <form id="share-form" class="inline-form">
+                  <input id="share-identifier" type="text" required placeholder="E-post eller brukernavn (flere skilles med komma)">
+                  <button type="submit" class="btn-primary">Legg til</button>
+                </form>
+              </div>
+            </div>
           </div>
 
           <div class="card">
@@ -371,70 +423,15 @@
         <!-- HISTORY -->
         <div id="view-history" class="view-content hidden">
           <div class="card">
-            <div class="budget-selector-wrapper">
-              <div class="history-top-bar">
-                <div class="selected-budget-title-block">
-                  <div class="title-with-arrow">
-                    <button id="selected-budget-actions-toggle" type="button" class="arrow-toggle-plain hidden" aria-expanded="false" aria-controls="selected-budget-actions-menu" title="Flere valg">
-                      <span class="material-icons-outlined">expand_more</span>
-                    </button>
-                    <h2>Historikk</h2>
-                  </div>
-                  <div id="selected-budget-actions-menu" class="budget-actions-under hidden">
-                    <button id="edit-selected-budget-btn" type="button" class="btn-mini">Endre</button>
-                    <button id="delete-selected-budget-btn" type="button" class="btn-mini danger">Slett</button>
-                  </div>
-                </div>
-
-                <button id="history-register-btn" type="button" class="btn-primary btn-register-quick desktop-only-btn">
-                  <span class="material-icons-outlined">add</span>
-                  <span>Registrer</span>
-                </button>
-              </div>
-
-              <label for="selected-budget">Filtrer på budsjett</label>
-              <select id="selected-budget"><option value="">Alle budsjetter</option></select>
-            </div>
-
-            <div id="budget-detail" class="hidden">
-              <div class="period-controls">
-                <button id="previous-period" type="button" class="btn-icon">←</button>
-                <strong id="period-label">Desember 2026</strong>
-                <button id="next-period" type="button" class="btn-icon">→</button>
-              </div>
-
-              <div class="budget-summary-cards">
-                <div class="budget-ratio-card">
-                  <span class="stat-label">Brukt / Budsjett</span>
-                  <strong id="budget-balance" class="stat-value">0,00 kr / 0,00 kr</strong>
-                  <span id="budget-remaining" class="row-meta"></span>
-                </div>
-              </div>
-
-              <div class="member-spending-section">
-                <h3>Forbruk per medlem</h3>
-                <div id="member-spending-grid" class="member-stats-grid"></div>
-              </div>
-            </div>
-
-            <h3 class="section-divider">Betalinger</h3>
-            <ul id="transactions-list" class="rows tx-clean-list"></ul>
-          </div>
-
-          <div id="share-outside-box" class="outside-share-panel hidden">
-            <div class="outside-share-header">
-              <button id="toggle-share-input-btn" type="button" class="btn-secondary-action">
-                <span class="material-icons-outlined">person_add</span>
-                <span>Del budsjett</span>
+            <div class="history-top-bar">
+              <h2>Historikk</h2>
+              <button id="history-register-btn" type="button" class="btn-primary btn-register-quick desktop-only-btn">
+                <span class="material-icons-outlined">add</span>
+                <span>Registrer</span>
               </button>
-              <span id="member-list" class="hint"></span>
             </div>
-            <div id="share-input-drawer" class="share-input-drawer hidden">
-              <form id="share-form" class="inline-form">
-                <input id="share-identifier" type="text" required placeholder="E-post eller brukernavn (flere skilles med komma)">
-                <button type="submit" class="btn-primary">Legg til</button>
-              </form>
-            </div>
+
+            <ul id="transactions-list" class="rows tx-clean-list"></ul>
           </div>
         </div>
 

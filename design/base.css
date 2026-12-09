@@ -61,7 +61,6 @@ input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
   outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(7, 78, 104, 0.18);
 }
 
-/* Type-valg (Utlegg / Felles) og oppdelingsvalg */
 .type-choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .type-choice-card {
   display: flex; align-items: center; gap: 8px; padding: 10px 12px;
@@ -156,7 +155,6 @@ input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
 .stat-label { display: block; font-size: 0.78rem; color: var(--secondary); margin-bottom: 2px; }
 .stat-value { display: block; font-size: 1.15rem; font-weight: 800; color: var(--ink); }
 
-/* Budsjettkort på forsiden */
 .dashboard-budgets-section { margin-top: 10px; }
 .dashboard-budget-grid { display: flex; flex-direction: column; gap: 10px; }
 .dashboard-budget-card {
@@ -180,7 +178,7 @@ input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
 .member-stat-card { background: var(--bg-subtle); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
 .member-stat-card.highlight { background: #cfecef; border-color: #6ab4c0; }
 
-.outside-share-panel { margin-top: 10px; padding: 6px 2px; }
+.outside-share-panel { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .outside-share-header { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .share-input-drawer { margin-top: 10px; }
 
