@@ -47,17 +47,39 @@ h3 { margin: 14px 0 8px; font-size: 0.96rem; color: var(--ink); font-weight: 700
 .hint { color: var(--secondary); font-size: 0.82rem; margin: 0; }
 
 .grid-2 { display: grid; grid-template-columns: 1fr; gap: 10px; }
-.input-group { display: flex; flex-direction: column; gap: 4px; }
+.input-group { display: flex; flex-direction: column; gap: 5px; }
 label { font-size: 0.8rem; font-weight: 700; color: var(--secondary); }
-.compact-form, .modern-form { display: flex; flex-direction: column; gap: 11px; }
+.compact-form, .modern-form { display: flex; flex-direction: column; gap: 12px; }
 .inline-form { display: flex; gap: 8px; }
 .inline-form input { flex: 1; }
 
-input:not([type="checkbox"]), select {
+input:not([type="checkbox"]):not([type="radio"]), select {
   width: 100%; height: var(--field-h); padding: 0 12px; border: 1px solid var(--border);
   border-radius: 8px; font-size: 16px; line-height: 1.2; background: #fff; color: var(--ink);
 }
-input:not([type="checkbox"]):focus, select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(7, 78, 104, 0.18); }
+input:not([type="checkbox"]):not([type="radio"]):focus, select:focus {
+  outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(7, 78, 104, 0.18);
+}
+
+/* Type-valg (Utlegg / Felles) og oppdelingsvalg */
+.type-choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.type-choice-card {
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 8px; background: var(--bg-subtle);
+  color: var(--ink); font-size: 0.9rem; font-weight: 700; cursor: pointer;
+}
+.type-choice-card input[type="radio"] { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; }
+
+.split-options-box {
+  background: #e6f3f6; border: 1px solid #96c7d0; border-radius: 10px; padding: 10px 12px;
+}
+.split-choice-grid { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+.split-choice-pill {
+  display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  background: #ffffff; border: 1px solid var(--border); border-radius: 8px;
+  color: var(--ink); font-size: 0.86rem; font-weight: 600; cursor: pointer;
+}
+.split-choice-pill input[type="radio"] { width: 16px; height: 16px; accent-color: var(--primary); margin: 0; }
 
 .btn-primary {
   background: var(--primary); color: #ffffff; border: none; height: var(--field-h); padding: 0 16px;
@@ -118,7 +140,7 @@ input:not([type="checkbox"]):focus, select:focus { outline: none; border-color: 
 .select-group label { font-size: 0.72rem; }
 .mini-select { width: auto; min-width: 96px; height: 36px; padding: 0 10px; font-size: 0.85rem; }
 
-.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
 .stat-card { background: var(--bg-subtle); padding: 12px; border-radius: 10px; border: 1px solid var(--border); }
 .stat-card.primary { background: var(--surface-sage); border-color: #55a9b6; }
 .stat-card.primary .stat-label { color: #092431; font-weight: 700; }
@@ -133,6 +155,22 @@ input:not([type="checkbox"]):focus, select:focus { outline: none; border-color: 
 
 .stat-label { display: block; font-size: 0.78rem; color: var(--secondary); margin-bottom: 2px; }
 .stat-value { display: block; font-size: 1.15rem; font-weight: 800; color: var(--ink); }
+
+/* Budsjettkort på forsiden */
+.dashboard-budgets-section { margin-top: 10px; }
+.dashboard-budget-grid { display: flex; flex-direction: column; gap: 10px; }
+.dashboard-budget-card {
+  width: 100%; text-align: left; background: var(--bg-subtle); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+.dashboard-budget-card:hover {
+  transform: translateY(-1px); border-color: var(--primary); background: #d2e2ee;
+}
+.dashboard-budget-title { font-size: 0.96rem; font-weight: 800; color: var(--ink); display: block; }
+.dashboard-budget-sub { font-size: 0.78rem; color: var(--secondary); display: block; margin-top: 2px; }
+.dashboard-budget-ratio { font-size: 0.94rem; font-weight: 800; color: var(--primary); white-space: nowrap; }
 
 .budget-toolbar, .history-top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .budget-summary-cards { margin: 10px 0 14px; }

@@ -18,8 +18,11 @@ window.switchView = viewName => {
   if (!S) return;
   const { db, CATEGORIES, MONTHS, $, hideEl, money, nextDate, today, monthName, fmtDDMM, cycleRange, activeCycle, state, clearStatus, status } = S;
 
+  const VAPID_PUBLIC_KEY = 'BYTT_UT_MED_DIN_VAPID_PUBLIC_KEY';
+
   state.editingTxId = null;
   state.lastTxRecords = [];
+  state.debtMode = 'i_owe';
 
   const anchor25Idx = b => {
     const d = S.parseDate(b.first_start);
@@ -42,17 +45,49 @@ window.switchView = viewName => {
   };
 
   const getBudget = id => state.budgets.find(b => b.id === id);
-  const isSharedTx = t => t.payment_scope === 'shared';
-  const isDebtTx = t => !isSharedTx(t) && getBudget(t.budget_id)?.kind === 'shared';
-  const isIOweTx = t => isDebtTx(t) && t.user_id !== state.user?.id;
 
-  const formatExpenseNotification = (actorName, amount, storeName) =>
-    `Nytt utlegg av: ${actorName || 'Deltaker'}. Kr: ${money(Number(amount))} - ${storeName}`;
+  // Tolkning av type og oppgjør for utlegg:
+  // - payment_scope === 'shared' => "Felles" (ingen Vipps, ingen gjeld)
+  // - payment_scope === 'outlay' (eller 'personal' i eldre rader) => "Utlegg"
+  //   - debt_share_mode === 'full' => den andre vipser/vippset 100 % av beløpet
+  //   - ellers => deles på 2 (50/50)
+  const isSharedAccountTx = t => t.payment_scope === 'shared';
+  const getSplitMode = t => (t.debt_share_mode === 'full' ? 'full' : 'half');
+  const getDebtShareAmount = t => {
+    const amt = Number(t.amount);
+    return getSplitMode(t) === 'full' ? amt : amt / 2;
+  };
+  const isDebtEligibleTx = t => !isSharedAccountTx(t) && getBudget(t.budget_id)?.kind === 'shared';
+  const isIOweTx = t => isDebtEligibleTx(t) && t.user_id !== state.user?.id;
+  const isOwedToMeTx = t => isDebtEligibleTx(t) && t.user_id === state.user?.id;
 
   const goToRegister = budgetId => {
     if (budgetId && $('trans-budget')) $('trans-budget').value = budgetId;
     window.switchView('register');
   };
+
+  function syncOutlaySplitVisibility() {
+    const isOutlay = $('trans-type-outlay')?.checked !== false;
+    hideEl($('outlay-split-options'), !isOutlay);
+  }
+
+  function setFormTypeAndSplit(paymentScope, splitMode = 'half') {
+    if (paymentScope === 'shared') {
+      if ($('trans-type-shared')) $('trans-type-shared').checked = true;
+      if ($('trans-type-outlay')) $('trans-type-outlay').checked = false;
+    } else {
+      if ($('trans-type-outlay')) $('trans-type-outlay').checked = true;
+      if ($('trans-type-shared')) $('trans-type-shared').checked = false;
+    }
+    if (splitMode === 'full') {
+      if ($('trans-split-full')) $('trans-split-full').checked = true;
+      if ($('trans-split-half')) $('trans-split-half').checked = false;
+    } else {
+      if ($('trans-split-half')) $('trans-split-half').checked = true;
+      if ($('trans-split-full')) $('trans-split-full').checked = false;
+    }
+    syncOutlaySplitVisibility();
+  }
 
   function resetTransactionForm() {
     state.editingTxId = null;
@@ -60,7 +95,7 @@ window.switchView = viewName => {
     $('transaction-form')?.reset();
     if ($('trans-date')) $('trans-date').value = today();
     if ($('trans-budget')) $('trans-budget').value = currentBudget;
-    if ($('trans-shared-account')) $('trans-shared-account').value = 'no';
+    setFormTypeAndSplit('outlay', 'half');
     if ($('transaction-form-title')) $('transaction-form-title').textContent = 'Registrer betaling';
     if ($('transaction-submit-btn')) $('transaction-submit-btn').textContent = 'Lagre betaling';
     hideEl($('cancel-edit-tx-btn'), true);
@@ -74,7 +109,7 @@ window.switchView = viewName => {
     if ($('trans-amount')) $('trans-amount').value = String(Number(tx.amount));
     if ($('trans-category')) $('trans-category').value = tx.category || CATEGORIES[0];
     if ($('trans-date')) $('trans-date').value = (tx.purchase_date || '').slice(0, 10) || today();
-    if ($('trans-shared-account')) $('trans-shared-account').value = tx.payment_scope === 'shared' ? 'yes' : 'no';
+    setFormTypeAndSplit(tx.payment_scope === 'shared' ? 'shared' : 'outlay', tx.debt_share_mode === 'full' ? 'full' : 'half');
     if ($('trans-desc')) $('trans-desc').value = tx.description || '';
     if ($('transaction-form-title')) $('transaction-form-title').textContent = `Rediger utlegg: ${tx.store_name}`;
     if ($('transaction-submit-btn')) $('transaction-submit-btn').textContent = 'Lagre endringer';
@@ -91,6 +126,58 @@ window.switchView = viewName => {
     if (state.editingTxId === txId) resetTransactionForm();
     status('Utlegget er slettet.', 'success');
     await refresh();
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const rawData = window.atob(base64);
+    return Uint8Array.from([...rawData].map(char => char.charCodeAt(0)));
+  }
+
+  async function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return null;
+    try {
+      return await navigator.serviceWorker.register('./service-worker.js');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function enablePushNotifications() {
+    if (!state.user) return status('Du må være logget inn for å aktivere varsler.');
+    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+      return status('Denne nettleseren støtter ikke push-varsler.');
+    }
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      return status('Varsler er ikke tillatt. Sjekk varselinnstillinger på telefonen.');
+    }
+    const reg = (await navigator.serviceWorker.getRegistration()) || (await registerServiceWorker());
+    if (!reg || !reg.pushManager) {
+      return status('Kunne ikke registrere service worker for varsler.');
+    }
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+      });
+    }
+    const json = sub.toJSON();
+    const { error } = await db.from('push_subscriptions').upsert(
+      {
+        user_id: state.user.id,
+        endpoint: json.endpoint,
+        p256dh: json.keys?.p256dh || '',
+        auth: json.keys?.auth || '',
+        user_agent: navigator.userAgent,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: 'endpoint' }
+    );
+    if (error) return status(`Kunne ikke lagre varselabonnement: ${error.message}`);
+    status('Mobilvarsler er aktivert på denne enheten.', 'success');
   }
 
   function syncUserDisplay() {
@@ -116,64 +203,6 @@ window.switchView = viewName => {
       }
     } catch (_) {}
     window.switchView('profile');
-  }
-
-  const VAPID_PUBLIC_KEY = 'L3x-gWS3uelNcyCiLg3NcbublyGUXUvhPeQuDjvrPydnL987nQQbyW3ZIS06hpM4of4zwJWrLGCBdIDJDRIIMQ';
-
-  function urlBase64ToUint8Array(base64String) {
-    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-    const rawData = window.atob(base64);
-    return Uint8Array.from([...rawData].map(char => char.charCodeAt(0)));
-  }
-
-  async function registerServiceWorker() {
-    if (!('serviceWorker' in navigator)) return null;
-    return navigator.serviceWorker.register('./service-worker.js');
-  }
-
-  async function enablePushNotifications() {
-    if (!state.user) return status('Du må være logget inn for å aktivere varsler.');
-    if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-      return status('Denne nettleseren støtter ikke push-varsler.');
-    }
-
-    const permission = await Notification.requestPermission();
-    if (permission !== 'granted') {
-      return status('Varsler er ikke tillatt. Sjekk varselinnstillinger på telefonen.');
-    }
-
-    const reg = (await navigator.serviceWorker.getRegistration()) || (await registerServiceWorker());
-    if (!reg || !reg.pushManager) {
-      return status('Kunne ikke registrere service worker for varsler.');
-    }
-
-    let sub = await reg.pushManager.getSubscription();
-    if (!sub) {
-      sub = await reg.pushManager.subscribe({
-        userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
-      });
-    }
-
-    const json = sub.toJSON();
-    const { error } = await db.from('push_subscriptions').upsert(
-      {
-        user_id: state.user.id,
-        endpoint: json.endpoint,
-        p256dh: json.keys?.p256dh || '',
-        auth: json.keys?.auth || '',
-        user_agent: navigator.userAgent,
-        updated_at: new Date().toISOString()
-      },
-      { onConflict: 'endpoint' }
-    );
-
-    if (error) {
-      return status(`Kunne ikke lagre varselabonnement: ${error.message}`);
-    }
-
-    status('Mobilvarsler er aktivert på denne enheten.', 'success');
   }
 
   function apply25Cycle() {
@@ -248,14 +277,18 @@ window.switchView = viewName => {
 
   function setOptions() {
     const old = $('trans-budget')?.value || '';
-    for (const id of ['selected-budget', 'trans-budget']) {
-      const el = $(id);
-      if (!el) continue;
-      el.replaceChildren(new Option(id === 'trans-budget' ? 'Uten budsjett' : 'Velg budsjett', ''));
+    if ($('trans-budget')) {
+      const el = $('trans-budget');
+      el.replaceChildren(new Option('Uten budsjett', ''));
       state.budgets.forEach(b => el.add(new Option(`${b.name} (${b.kind === 'shared' ? 'felles' : 'personlig'})`, b.id)));
+      el.value = state.selected || old;
     }
-    if ($('selected-budget')) $('selected-budget').value = state.selected;
-    if ($('trans-budget')) $('trans-budget').value = state.selected || old;
+    if ($('selected-budget')) {
+      const sel = $('selected-budget');
+      sel.replaceChildren(new Option('Alle budsjetter', ''));
+      state.budgets.forEach(b => sel.add(new Option(`${b.name} (${b.kind === 'shared' ? 'felles' : 'personlig'})`, b.id)));
+      sel.value = state.selected;
+    }
     renderBudgetDropdowns();
   }
 
@@ -268,7 +301,7 @@ window.switchView = viewName => {
     resetTransactionForm();
     hideEl($('auth-section'), false);
     ['app-section', 'mobile-header', 'mobile-bottom-nav'].forEach(id => hideEl($(id), true));
-    ['transactions-list', 'budget-list', 'member-spending-grid', 'debt-items-list'].forEach(id => $(id)?.replaceChildren());
+    ['transactions-list', 'budget-list', 'member-spending-grid', 'debt-items-list', 'dashboard-budget-cards'].forEach(id => $(id)?.replaceChildren());
     renderBudgetDropdowns();
     window.switchView('dashboard');
   }
@@ -396,6 +429,42 @@ window.switchView = viewName => {
     }
   }
 
+  function renderDashboardBudgets(allTxRows) {
+    const wrap = $('dashboard-budget-cards');
+    if (!wrap) return;
+    wrap.replaceChildren();
+
+    if (!state.budgets.length) {
+      const p = document.createElement('p');
+      p.className = 'hint';
+      p.textContent = 'Ingen budsjetter opprettet ennå.';
+      return wrap.append(p);
+    }
+
+    for (const b of state.budgets) {
+      const p = period(b, thisPeriod(b));
+      const spent = allTxRows
+        .filter(t => t.budget_id === b.id && t.purchase_date >= p.start && t.purchase_date < nextDate(p.end) && (b.kind === 'shared' || t.user_id === state.user?.id))
+        .reduce((s, t) => s + Number(t.amount), 0);
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'dashboard-budget-card';
+      card.innerHTML = `
+        <div>
+          <span class="dashboard-budget-title">${b.name}</span>
+          <span class="dashboard-budget-sub">${b.kind === 'shared' ? 'Felles' : 'Personlig'} · ${p.label}</span>
+        </div>
+        <strong class="dashboard-budget-ratio">${money(spent)} / ${money(Number(b.amount_limit))}</strong>
+      `;
+      card.addEventListener('click', () => {
+        selectBudget(b.id);
+        window.switchView('history');
+      });
+      wrap.append(card);
+    }
+  }
+
   function selectBudget(id) {
     state.selected = id;
     state.memberNames = [];
@@ -511,7 +580,7 @@ window.switchView = viewName => {
     });
   }
 
-  function attachSwipeHandlers(surface, tx) {
+  function attachSwipeHandlers(surface) {
     const actionsWidth = 120;
     const threshold = 48;
     let startX = 0, startY = 0, baseX = 0, tracking = false, horizontal = false;
@@ -567,7 +636,7 @@ window.switchView = viewName => {
   }
 
   function renderCleanRow(t, displayAmount, options = {}) {
-    const { showVipps = false, enableSwipe = false } = options;
+    const { showVipps = false, enableSwipe = false, subtitleOverride = null } = options;
     const li = document.createElement('li');
 
     const actionsBg = document.createElement('div');
@@ -602,7 +671,7 @@ window.switchView = viewName => {
     const surface = document.createElement('div');
     surface.className = 'tx-swipe-surface';
 
-    const noteText = (t.description || '').trim();
+    const noteText = subtitleOverride !== null ? subtitleOverride : (t.description || '').trim();
     const top = document.createElement('div');
     top.className = 'tx-top-line';
     const title = document.createElement('strong');
@@ -630,7 +699,7 @@ window.switchView = viewName => {
 
     if (enableSwipe) {
       li.append(actionsBg, surface);
-      attachSwipeHandlers(surface, t);
+      attachSwipeHandlers(surface);
     } else {
       li.append(surface);
     }
@@ -647,7 +716,17 @@ window.switchView = viewName => {
       li.textContent = 'Ingen betalinger i denne perioden.';
       return list.append(li);
     }
-    records.forEach(t => list.append(renderCleanRow(t, Number(t.amount), { showVipps: false, enableSwipe: true })));
+
+    records.forEach(t => {
+      const budgetName = getBudget(t.budget_id)?.name || 'Uten budsjett';
+      const notePart = (t.description || '').trim();
+      const combinedSub = notePart ? `${notePart} - ${budgetName}` : budgetName;
+      list.append(renderCleanRow(t, Number(t.amount), {
+        showVipps: false,
+        enableSwipe: true,
+        subtitleOverride: combinedSub
+      }));
+    });
   }
 
   function displayDebtView(records, yVal, mVal) {
@@ -656,42 +735,41 @@ window.switchView = viewName => {
     list.replaceChildren();
     if ($('debt-view-subtitle')) $('debt-view-subtitle').textContent = `Periode: ${monthName(mVal)} ${yVal}`;
 
-    const items = records.filter(isIOweTx);
+    const isOwedMode = state.debtMode === 'owed_to_me';
+    if ($('debt-view-title')) {
+      $('debt-view-title').textContent = isOwedMode ? 'Folk skylder' : 'Skylder';
+    }
+
+    const items = records.filter(isOwedMode ? isOwedToMeTx : isIOweTx);
     if (!items.length) {
       const li = document.createElement('li');
-      li.textContent = 'Du har ingen utlegg du skylder i denne perioden.';
+      li.textContent = isOwedMode
+        ? 'Ingen andre skylder deg utlegg i denne perioden.'
+        : 'Du har ingen utlegg du skylder i denne perioden.';
       return list.append(li);
     }
-    items.forEach(t => list.append(renderCleanRow(t, Number(t.amount) / 2, { showVipps: true, enableSwipe: false })));
+
+    items.forEach(t => list.append(renderCleanRow(t, getDebtShareAmount(t), {
+      showVipps: true,
+      enableSwipe: false
+    })));
   }
 
   function displayDashboard(records, yVal, mVal) {
-    const sharedTotal = records.filter(isSharedTx).reduce((n, t) => n + Number(t.amount), 0);
-    if ($('shared-total')) $('shared-total').textContent = money(sharedTotal);
     if ($('dashboard-cycle-label')) $('dashboard-cycle-label').textContent = `${monthName(mVal)} ${yVal}`;
 
     const iOweTotal = records
       .filter(t => isIOweTx(t) && !t.is_vippset)
-      .reduce((s, t) => s + Number(t.amount) / 2, 0);
+      .reduce((s, t) => s + getDebtShareAmount(t), 0);
+
+    const folkSkylderTotal = records
+      .filter(t => isOwedToMeTx(t) && !t.is_vippset)
+      .reduce((s, t) => s + getDebtShareAmount(t), 0);
 
     if ($('debt-box-label')) $('debt-box-label').textContent = 'Skylder';
     if ($('debt-box-value')) $('debt-box-value').textContent = money(iOweTotal);
-
-    const sums = new Map();
-    records.forEach(t => sums.set(t.category, (sums.get(t.category) || 0) + Number(t.amount)));
-    const list = $('category-totals');
-    if (!list) return;
-    list.replaceChildren();
-    if (!sums.size) {
-      const li = document.createElement('li');
-      li.textContent = 'Ingen betalinger i denne perioden.';
-      return list.append(li);
-    }
-    [...sums].sort((a, b) => b[1] - a[1]).forEach(([name, val]) => {
-      const li = document.createElement('li');
-      li.innerHTML = `<span>${name}</span><strong class="amount">${money(val)}</strong>`;
-      list.append(li);
-    });
+    if ($('owed-box-label')) $('owed-box-label').textContent = 'Folk skylder';
+    if ($('owed-box-value')) $('owed-box-value').textContent = money(folkSkylderTotal);
   }
 
   async function refresh() {
@@ -703,16 +781,20 @@ window.switchView = viewName => {
     const mVal = $('dashboard-month')?.value || act.month;
     const cyc = cycleRange(yVal, mVal);
     const chosen = b && period(b, state.offset);
-    const fields = 'id,user_id,budget_id,store_name,amount,category,payment_scope,actor_name,description,purchase_date,created_at,is_vippset';
-    const fetchPeriod = (start, end, budgetId) => fetchAll('transactions', fields, q => {
+    const fields = 'id,user_id,budget_id,store_name,amount,category,payment_scope,debt_share_mode,actor_name,description,purchase_date,created_at,is_vippset';
+
+    const fetchRange = (start, end, budgetId) => fetchAll('transactions', fields, q => {
       q = q.gte('purchase_date', start).lt('purchase_date', end).order('purchase_date', { ascending: false }).order('created_at', { ascending: false });
       return budgetId ? q.eq('budget_id', budgetId) : q;
     });
 
+    const allBudgetStart = state.budgets.reduce((min, item) => (!min || item.first_start < min ? item.first_start : min), cyc.start);
+
     try {
-      const [cycleRows, periodRows, membersRes] = await Promise.all([
-        fetchPeriod(cyc.start, nextDate(cyc.end)),
-        chosen ? fetchPeriod(chosen.start, nextDate(chosen.end), b.id) : Promise.resolve([]),
+      const [cycleRows, periodRows, allForBudgets, membersRes] = await Promise.all([
+        fetchRange(cyc.start, nextDate(cyc.end)),
+        chosen ? fetchRange(chosen.start, nextDate(chosen.end), b.id) : Promise.resolve([]),
+        fetchAll('transactions', 'budget_id,user_id,amount,purchase_date', q => q.gte('purchase_date', allBudgetStart)),
         b ? db.from('budget_members').select('display_name').eq('budget_id', b.id) : Promise.resolve({ data: [], error: null })
       ]);
       if (rev !== state.revision) return;
@@ -726,6 +808,7 @@ window.switchView = viewName => {
       state.lastTxRecords = activeRows;
 
       displayDashboard(cycleRows, yVal, mVal);
+      renderDashboardBudgets(allForBudgets);
       displayDebtView(cycleRows, yVal, mVal);
       displayDetail(b, periodRows);
       displayTransactions(activeRows);
@@ -748,7 +831,10 @@ window.switchView = viewName => {
     registerServiceWorker();
     if ($('trans-date')) $('trans-date').value = today();
     if ($('trans-category')) CATEGORIES.forEach(c => $('trans-category').add(new Option(c, c)));
+    syncOutlaySplitVisibility();
 
+    $('trans-type-outlay')?.addEventListener('change', syncOutlaySplitVisibility);
+    $('trans-type-shared')?.addEventListener('change', syncOutlaySplitVisibility);
     $('dashboard-refresh-btn')?.addEventListener('click', () => window.location.reload());
     $('enable-push-btn')?.addEventListener('click', enablePushNotifications);
     $('cancel-edit-tx-btn')?.addEventListener('click', resetTransactionForm);
@@ -761,9 +847,32 @@ window.switchView = viewName => {
       else window.switchView(v);
     }));
 
-    $('debt-box-card')?.addEventListener('click', () => window.switchView('debt'));
+    $('debt-box-card')?.addEventListener('click', () => {
+      state.debtMode = 'i_owe';
+      refresh();
+      window.switchView('debt');
+    });
     $('debt-box-card')?.addEventListener('keydown', e => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); window.switchView('debt'); }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        state.debtMode = 'i_owe';
+        refresh();
+        window.switchView('debt');
+      }
+    });
+
+    $('owed-to-me-card')?.addEventListener('click', () => {
+      state.debtMode = 'owed_to_me';
+      refresh();
+      window.switchView('debt');
+    });
+    $('owed-to-me-card')?.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        state.debtMode = 'owed_to_me';
+        refresh();
+        window.switchView('debt');
+      }
     });
 
     ['dashboard-register-btn', 'budgets-register-btn', 'history-register-btn'].forEach(id => $(id)?.addEventListener('click', () => goToRegister(state.selected)));
@@ -912,6 +1021,9 @@ window.switchView = viewName => {
       const b = getBudget($('trans-budget').value);
       if (b && $('trans-date').value < b.first_start) return status('Betalingsdato er før budsjettets første periode.');
 
+      const isShared = $('trans-type-shared')?.checked === true;
+      const splitMode = !isShared && $('trans-split-full')?.checked ? 'full' : 'half';
+
       const payload = {
         budget_id: b?.id || null,
         store_name: $('trans-store').value.trim(),
@@ -919,7 +1031,8 @@ window.switchView = viewName => {
         description: $('trans-desc').value.trim() || null,
         purchase_date: $('trans-date').value,
         category: $('trans-category').value,
-        payment_scope: $('trans-shared-account')?.value === 'yes' ? 'shared' : 'personal'
+        payment_scope: isShared ? 'shared' : 'outlay',
+        debt_share_mode: splitMode
       };
 
       if (state.editingTxId) {
